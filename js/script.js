@@ -1,19 +1,24 @@
 /* =========================================================
    Quick Bite Restaurant - Interactive Ordering System
    Web Technologies, Assignment 4 (CLO3)
+
+   Pricing model:
+     meal price = sum( item price x item quantity )   (each category has its own quantity)
+     subtotal   = meal price x number of meals
+     final bill = subtotal - discount + delivery charges
    ========================================================= */
 
 // ---------- Menu data (array of objects) ----------
 const MENU = [
-  { category: 'Burger',   options: [ { name: 'Zinger', price: 450 },  { name: 'Beef', price: 550 },     { name: 'Chicken', price: 350 }, { name: 'None', price: 0 } ] },
-  { category: 'Pizza',    options: [ { name: 'Small', price: 600 },   { name: 'Medium', price: 950 },   { name: 'Large', price: 1400 },  { name: 'None', price: 0 } ] },
-  { category: 'Fries',    options: [ { name: 'Regular', price: 150 }, { name: 'Loaded', price: 350 },   { name: 'Cheese', price: 300 },  { name: 'None', price: 0 } ] },
-  { category: 'Beverage', options: [ { name: 'Pepsi', price: 100 },   { name: 'Juice', price: 200 },    { name: 'Shake', price: 300 },   { name: 'None', price: 0 } ] },
-  { category: 'Dessert',  options: [ { name: 'Ice Cream', price: 250 }, { name: 'Brownie', price: 300 }, { name: 'Cake', price: 350 },   { name: 'None', price: 0 } ] },
-  { category: 'Sauce',    options: [ { name: 'Garlic', price: 50 },   { name: 'Mayo', price: 40 },      { name: 'BBQ', price: 60 },      { name: 'None', price: 0 } ] }
+  { category: 'Burger',   options: [ { name: 'Zinger', price: 450 },    { name: 'Beef', price: 550 },     { name: 'Chicken', price: 350 }, { name: 'None', price: 0 } ] },
+  { category: 'Pizza',    options: [ { name: 'Small', price: 600 },     { name: 'Medium', price: 950 },   { name: 'Large', price: 1400 },  { name: 'None', price: 0 } ] },
+  { category: 'Fries',    options: [ { name: 'Regular', price: 150 },   { name: 'Loaded', price: 350 },   { name: 'Cheese', price: 300 },  { name: 'None', price: 0 } ] },
+  { category: 'Beverage', options: [ { name: 'Pepsi', price: 100 },     { name: 'Juice', price: 200 },    { name: 'Shake', price: 300 },   { name: 'None', price: 0 } ] },
+  { category: 'Dessert',  options: [ { name: 'Ice Cream', price: 250 }, { name: 'Brownie', price: 300 },  { name: 'Cake', price: 350 },    { name: 'None', price: 0 } ] },
+  { category: 'Sauce',    options: [ { name: 'Garlic', price: 50 },     { name: 'Mayo', price: 40 },      { name: 'BBQ', price: 60 },      { name: 'None', price: 0 } ] }
 ];
 
-// ---------- Pricing rules (kept as data, not hardcoded results) ----------
+// ---------- Pricing rules (data, not hardcoded results) ----------
 const DISCOUNT_TIERS = [            // checked from highest to lowest
   { min: 4000, rate: 0.15 },
   { min: 2000, rate: 0.10 }
@@ -36,14 +41,13 @@ const customerBadge  = document.getElementById('customerBadge');
 const placeOrderBtn  = document.getElementById('placeOrderBtn');
 const resetBtn       = document.getElementById('resetBtn');
 const modalBody      = document.getElementById('modalBody');
-const modalFooter    = document.getElementById('modalFooter');
 const confirmBtn     = document.getElementById('confirmBtn');
 const modifyBtn      = document.getElementById('modifyBtn');
 const newOrderBtn    = document.getElementById('newOrderBtn');
 const modalEl        = document.getElementById('orderModal');
 const orderModal     = new bootstrap.Modal(modalEl);
 
-let customer = null;   // stores validated customer details
+let customer = null;        // validated customer details
 let orderConfirmed = false;
 
 // ---------- Helpers ----------
@@ -66,51 +70,79 @@ function escapeHTML(str) {
   return div.innerHTML;
 }
 
+// Turns any typed value into a whole number between MIN_QTY and MAX_QTY
+function sanitizeQty(value) {
+  const n = parseInt(value, 10);
+  if (Number.isNaN(n)) return MIN_QTY;
+  return Math.min(MAX_QTY, Math.max(MIN_QTY, n));
+}
+
 // ---------- Part B: build the menu dynamically ----------
 function renderMenu() {
   menuContainer.innerHTML = '';
   MENU.forEach((item, catIndex) => {
     const col = document.createElement('div');
-    col.className = 'col-12 col-md-6 col-lg-4';
+    col.className = 'col-12 col-md-6 col-xl-4';
 
-    let html = `<fieldset class="category-card"><legend>${item.category}</legend>`;
+    let tiles = '';
     item.options.forEach((opt, optIndex) => {
       const id = `${item.category.toLowerCase()}-${optIndex}`;
       const checked = opt.name === 'None' ? 'checked' : '';
-      html += `
-        <div class="form-check">
-          <input class="form-check-input menu-radio" type="radio"
-                 name="cat-${catIndex}" id="${id}" value="${optIndex}" ${checked}>
-          <label class="form-check-label" for="${id}">
-            ${opt.name} <span class="price">(Rs. ${formatMoney(opt.price)})</span>
-          </label>
-        </div>`;
+      tiles += `
+        <label class="option-tile" for="${id}">
+          <input class="menu-radio" type="radio" name="cat-${catIndex}" id="${id}" value="${optIndex}" ${checked}>
+          <span>
+            <span class="opt-name">${opt.name}</span>
+            <span class="opt-price">Rs. ${formatMoney(opt.price)}</span>
+          </span>
+        </label>`;
     });
-    html += '</fieldset>';
-    col.innerHTML = html;
+
+    col.innerHTML = `
+      <article class="category-card" id="card-${catIndex}">
+        <div class="card-head">
+          <h3>${item.category}</h3>
+          <span class="line-total empty" id="line-${catIndex}">Not selected</span>
+        </div>
+        <fieldset class="options">
+          <legend class="visually-hidden">${item.category} options</legend>
+          ${tiles}
+        </fieldset>
+        <div class="qty-row">
+          <span class="qty-label">Quantity</span>
+          <div class="stepper">
+            <button type="button" class="step-btn" data-cat="${catIndex}" data-dir="-1" aria-label="Decrease ${item.category} quantity" disabled>&minus;</button>
+            <input type="number" class="item-qty" id="qty-${catIndex}" data-cat="${catIndex}"
+                   min="${MIN_QTY}" max="${MAX_QTY}" step="1" value="${MIN_QTY}"
+                   aria-label="${item.category} quantity" disabled>
+            <button type="button" class="step-btn" data-cat="${catIndex}" data-dir="1" aria-label="Increase ${item.category} quantity" disabled>+</button>
+          </div>
+        </div>
+      </article>`;
     menuContainer.appendChild(col);
   });
 }
 
-// Returns the list of selected items: [{category, name, price}, ...]
+// Returns the selected items: [{category, name, price, qty}, ...] (None has qty 0)
 function getSelections() {
   return MENU.map((item, catIndex) => {
     const checked = document.querySelector(`input[name="cat-${catIndex}"]:checked`);
     const opt = item.options[checked ? Number(checked.value) : item.options.length - 1];
-    return { category: item.category, name: opt.name, price: opt.price };
+    const qty = opt.name === 'None' ? 0 : sanitizeQty(document.getElementById(`qty-${catIndex}`).value);
+    return { category: item.category, name: opt.name, price: opt.price, qty: qty };
   });
 }
 
-// Returns a valid quantity, or 0 if invalid
-function getQuantity() {
+// Number of meals: valid whole number 1..10, otherwise 0
+function getMeals() {
   const raw = quantityInput.value.trim();
-  const qty = Number(raw);
-  if (raw === '' || !Number.isInteger(qty) || qty < MIN_QTY || qty > MAX_QTY) return 0;
-  return qty;
+  const n = Number(raw);
+  if (raw === '' || !Number.isInteger(n) || n < MIN_QTY || n > MAX_QTY) return 0;
+  return n;
 }
 
-function validateQuantity() {
-  if (getQuantity() === 0) {
+function validateMeals() {
+  if (getMeals() === 0) {
     setError(quantityInput, 'qtyError', `Enter a whole number from ${MIN_QTY} to ${MAX_QTY}.`);
     return false;
   }
@@ -118,16 +150,41 @@ function validateQuantity() {
   return true;
 }
 
+// Enables/disables each stepper and updates the per-category line totals
+function refreshCards() {
+  getSelections().forEach((s, i) => {
+    const hasItem = s.name !== 'None';
+    const input = document.getElementById(`qty-${i}`);
+    input.disabled = !hasItem;
+    document.querySelectorAll(`.step-btn[data-cat="${i}"]`).forEach((b) => { b.disabled = !hasItem; });
+    if (!hasItem) input.value = MIN_QTY;
+
+    const line = document.getElementById(`line-${i}`);
+    if (hasItem) {
+      line.textContent = `Rs. ${formatMoney(s.price * s.qty)}`;
+      line.classList.remove('empty');
+    } else {
+      line.textContent = 'Not selected';
+      line.classList.add('empty');
+    }
+    document.getElementById(`card-${i}`).classList.toggle('has-item', hasItem);
+  });
+}
+
 // ---------- Part B: live subtotal ----------
+function calculateMealPrice() {
+  let total = 0;
+  getSelections().forEach((s) => { total += s.price * s.qty; });
+  return total;
+}
+
 function calculateSubtotal() {
-  const qty = getQuantity();
-  let mealPrice = 0;
-  getSelections().forEach((s) => { mealPrice += s.price; });
-  return mealPrice * qty;
+  return calculateMealPrice() * getMeals();
 }
 
 function updateSubtotal() {
-  validateQuantity();
+  validateMeals();
+  refreshCards();
   subtotalEl.textContent = `Rs. ${formatMoney(calculateSubtotal())}`;
   menuAlert.classList.add('d-none');
 }
@@ -141,13 +198,13 @@ function getDiscountRate(subtotal) {
 }
 
 function calculateBill() {
-  const qty = getQuantity();
+  const meals = getMeals();
   const subtotal = calculateSubtotal();
   const rate = getDiscountRate(subtotal);
   const discount = Math.round(subtotal * rate);
   const delivery = customer.orderType === 'Home Delivery' ? DELIVERY_CHARGE : 0;
   const finalBill = subtotal - discount + delivery;
-  return { qty, subtotal, rate, discount, delivery, finalBill };
+  return { meals, subtotal, rate, discount, delivery, finalBill };
 }
 
 // ---------- Part A: customer form validation ----------
@@ -179,7 +236,6 @@ function validateCustomer() {
   } else {
     setError(typeSelect, 'typeError', '');
   }
-
   return valid;
 }
 
@@ -197,20 +253,36 @@ customerForm.addEventListener('submit', (e) => {
   menuSection.scrollIntoView({ behavior: 'smooth' });
 });
 
-// Clear error styling as the user fixes fields
 [nameInput, contactInput, typeSelect].forEach((el) => {
   el.addEventListener('input', () => el.classList.remove('is-invalid'));
 });
 
-// ---------- Part B events ----------
-menuContainer.addEventListener('change', updateSubtotal);
+// ---------- Part B events (event delegation on the menu) ----------
+menuContainer.addEventListener('change', (e) => {
+  if (e.target.classList.contains('item-qty')) {
+    e.target.value = sanitizeQty(e.target.value);       // clean up typed values
+  }
+  updateSubtotal();
+});
+
+menuContainer.addEventListener('input', (e) => {
+  if (e.target.classList.contains('item-qty')) updateSubtotal();
+});
+
+menuContainer.addEventListener('click', (e) => {
+  const btn = e.target.closest('.step-btn');
+  if (!btn || btn.disabled) return;
+  const input = document.getElementById(`qty-${btn.dataset.cat}`);
+  input.value = sanitizeQty(sanitizeQty(input.value) + Number(btn.dataset.dir));
+  updateSubtotal();
+});
+
 quantityInput.addEventListener('input', updateSubtotal);
 
 function resetOrder() {
   renderMenu();
   quantityInput.value = 1;
   setError(quantityInput, 'qtyError', '');
-  menuAlert.classList.add('d-none');
   updateSubtotal();
 }
 resetBtn.addEventListener('click', resetOrder);
@@ -219,14 +291,14 @@ resetBtn.addEventListener('click', resetOrder);
 function showAlert(message) {
   menuAlert.textContent = message;
   menuAlert.classList.remove('d-none');
+  menuAlert.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 placeOrderBtn.addEventListener('click', () => {
   if (!customer) { showAlert('Please fill in your details and click Start order first.'); return; }
-  if (!validateQuantity()) { showAlert('Fix the number of meals before placing the order.'); return; }
+  if (!validateMeals()) { showAlert('Fix the number of meals before placing the order.'); return; }
 
-  const selections = getSelections();
-  const chosen = selections.filter((s) => s.name !== 'None');
+  const chosen = getSelections().filter((s) => s.name !== 'None');
   if (chosen.length === 0) {
     showAlert('Select at least one item. Every category is currently set to None.');
     return;
@@ -247,7 +319,8 @@ function buildModal(chosen) {
         <td>${s.category}</td>
         <td>${escapeHTML(s.name)}</td>
         <td class="text-end">${formatMoney(s.price)}</td>
-        <td class="text-end">${formatMoney(s.price * bill.qty)}</td>
+        <td class="text-end">${s.qty}</td>
+        <td class="text-end">${formatMoney(s.price * s.qty * bill.meals)}</td>
       </tr>`;
   });
 
@@ -255,26 +328,27 @@ function buildModal(chosen) {
   const discountValue = bill.discount > 0 ? `\u2212${formatMoney(bill.discount)}` : '0';
 
   modalBody.innerHTML = `
-    <div class="summary-meta mb-3">
-      <p><strong>Customer:</strong> ${escapeHTML(customer.name)}</p>
-      <p><strong>Contact:</strong> ${escapeHTML(customer.contact)}</p>
-      <p><strong>Order type:</strong> ${customer.orderType}</p>
-      <p><strong>Meals:</strong> ${bill.qty}</p>
+    <div class="summary-meta">
+      <div><span class="label">Customer</span><span class="value">${escapeHTML(customer.name)}</span></div>
+      <div><span class="label">Contact</span><span class="value">${escapeHTML(customer.contact)}</span></div>
+      <div><span class="label">Order type</span><span class="value">${customer.orderType}</span></div>
+      <div><span class="label">Meals</span><span class="value">${bill.meals}</span></div>
     </div>
     <div class="table-responsive">
-      <table class="table table-bordered summary-table align-middle mb-0">
+      <table class="table table-bordered summary-table mb-2">
         <thead>
-          <tr><th>#</th><th>Category</th><th>Selected item</th><th class="text-end">Unit price</th><th class="text-end">Total price</th></tr>
+          <tr><th>#</th><th>Category</th><th>Selected item</th><th class="text-end">Unit price</th><th class="text-end">Qty per meal</th><th class="text-end">Total price</th></tr>
         </thead>
         <tbody>
           ${rows}
-          <tr><td colspan="4" class="text-end fw-semibold">Subtotal</td><td class="text-end">${formatMoney(bill.subtotal)}</td></tr>
-          <tr><td colspan="4" class="text-end fw-semibold">${discountLabel}</td><td class="text-end">${discountValue}</td></tr>
-          <tr><td colspan="4" class="text-end fw-semibold">Delivery charges</td><td class="text-end">${formatMoney(bill.delivery)}</td></tr>
-          <tr class="total-row"><td colspan="4" class="text-end">Final payable amount</td><td class="text-end">Rs. ${formatMoney(bill.finalBill)}</td></tr>
+          <tr><td colspan="5" class="text-end fw-bold">Subtotal</td><td class="text-end">${formatMoney(bill.subtotal)}</td></tr>
+          <tr><td colspan="5" class="text-end fw-bold">${discountLabel}</td><td class="text-end">${discountValue}</td></tr>
+          <tr><td colspan="5" class="text-end fw-bold">Delivery charges</td><td class="text-end">${formatMoney(bill.delivery)}</td></tr>
+          <tr class="total-row"><td colspan="5" class="text-end">Final payable amount</td><td class="text-end">Rs. ${formatMoney(bill.finalBill)}</td></tr>
         </tbody>
       </table>
     </div>
+    <p class="small text-muted mb-0">Total price = unit price &times; quantity per meal &times; number of meals.</p>
     <div id="confirmMessage"></div>`;
 
   // show the review buttons for a fresh summary
@@ -283,8 +357,7 @@ function buildModal(chosen) {
   newOrderBtn.classList.add('d-none');
 }
 
-// Modify Order: the Bootstrap data-bs-dismiss closes the modal and the
-// selections stay untouched, so the customer returns to the same choices.
+// Modify Order: data-bs-dismiss closes the modal and every selection stays as it was.
 
 confirmBtn.addEventListener('click', () => {
   document.getElementById('confirmMessage').innerHTML = `
@@ -292,19 +365,15 @@ confirmBtn.addEventListener('click', () => {
       <strong>Order confirmed!</strong> Thank you, ${escapeHTML(customer.name)}.
       Your ${customer.orderType.toLowerCase()} order is being prepared.
     </div>`;
-  // after confirming, only the "Start new order" button remains
   modifyBtn.classList.add('d-none');
   confirmBtn.classList.add('d-none');
   newOrderBtn.classList.remove('d-none');
   orderConfirmed = true;
 });
 
-// Start a fresh order after confirmation
-newOrderBtn.addEventListener('click', () => {
-  orderModal.hide();
-});
+newOrderBtn.addEventListener('click', () => orderModal.hide());
 
-// When the modal finishes closing after a confirmed order, clear everything
+// After a confirmed order, clear everything once the modal has closed
 modalEl.addEventListener('hidden.bs.modal', () => {
   if (!orderConfirmed) return;
   orderConfirmed = false;

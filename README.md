@@ -6,7 +6,7 @@ A responsive restaurant ordering app built with HTML, Bootstrap 5 and vanilla Ja
 
 Features
 Part A: Customer form (name, contact, order type) with validation, plus a Start Order button.
-Part B: Six menu categories rendered from a JavaScript array, radio buttons, quantity (1 to 10), live subtotal, Place Order and Reset.
+Part B: Six menu categories rendered from a JavaScript array, radio buttons, a quantity stepper for each chosen item, number of meals (1 to 10), live subtotal, Place Order and Reset.
 Part C: Discounts (0% / 10% / 15%), Rs. 200 delivery for Home Delivery, and blocking when every category is None.
 Part D: Bootstrap modal filled dynamically with the order summary, Modify Order and Confirm Order buttons.
 Project structure
@@ -24,3 +24,7 @@ Repository Settings > Pages > Source: main branch, / (root). Submit the generate
 Where to change a calculation rule
 
 In js/script.js, edit DISCOUNT_TIERS and DELIVERY_CHARGE at the top of the file.
+
+How quantities work
+
+Each category has its own quantity (1 to 10), so you can order 2 pizzas and 1 burger. meal price = sum(item price x item quantity), then subtotal = meal price x number of meals.
