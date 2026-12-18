@@ -18,6 +18,8 @@ const MENU = [
   { category: 'Sauce',    options: [ { name: 'Garlic', price: 50 },     { name: 'Mayo', price: 40 },      { name: 'BBQ', price: 60 },      { name: 'None', price: 0 } ] }
 ];
 
+const ICONS = { Burger: '\u{1F354}', Pizza: '\u{1F355}', Fries: '\u{1F35F}', Beverage: '\u{1F964}', Dessert: '\u{1F368}', Sauce: '\u{1F96B}' };
+
 // ---------- Pricing rules (data, not hardcoded results) ----------
 const DISCOUNT_TIERS = [            // checked from highest to lowest
   { min: 4000, rate: 0.15 },
@@ -44,6 +46,11 @@ const modalBody      = document.getElementById('modalBody');
 const confirmBtn     = document.getElementById('confirmBtn');
 const modifyBtn      = document.getElementById('modifyBtn');
 const newOrderBtn    = document.getElementById('newOrderBtn');
+const trayList       = document.getElementById('trayList');
+const trayTotals     = document.getElementById('trayTotals');
+const meterFill      = document.getElementById('meterFill');
+const meterText      = document.getElementById('meterText');
+const meterTicks     = document.getElementById('meterTicks');
 const modalEl        = document.getElementById('orderModal');
 const orderModal     = new bootstrap.Modal(modalEl);
 
@@ -82,7 +89,7 @@ function renderMenu() {
   menuContainer.innerHTML = '';
   MENU.forEach((item, catIndex) => {
     const col = document.createElement('div');
-    col.className = 'col-12 col-md-6 col-xl-4';
+    col.className = 'col-12 col-md-6';
 
     let tiles = '';
     item.options.forEach((opt, optIndex) => {
@@ -101,7 +108,7 @@ function renderMenu() {
     col.innerHTML = `
       <article class="category-card" id="card-${catIndex}">
         <div class="card-head">
-          <h3>${item.category}</h3>
+          <h3><span class="cat-icon" aria-hidden="true">${ICONS[item.category]}</span> ${item.category}</h3>
           <span class="line-total empty" id="line-${catIndex}">Not selected</span>
         </div>
         <fieldset class="options">
@@ -171,6 +178,53 @@ function refreshCards() {
   });
 }
 
+// Replays a short CSS animation class on an element
+function flash(el, cls) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;           // restart the animation
+  el.classList.add(cls);
+}
+
+// ---------- Live tray (receipt + discount meter) ----------
+function buildMeterTicks() {
+  const top = DISCOUNT_TIERS[0].min;
+  meterTicks.innerHTML = DISCOUNT_TIERS.map((t) =>
+    `<span class="tick" style="left:${(t.min / top) * 100}%"><em>${Math.round(t.rate * 100)}%</em></span>`).join('');
+}
+
+function renderTray() {
+  const chosen = getSelections().filter((s) => s.name !== 'None');
+  const meals = getMeals();
+
+  trayList.innerHTML = chosen.length
+    ? chosen.map((s) => `
+        <li>
+          <span class="t-icon" aria-hidden="true">${ICONS[s.category]}</span>
+          <span class="t-name">${s.qty} &times; ${escapeHTML(s.name)} <small>${s.category}</small></span>
+          <span class="t-price">Rs. ${formatMoney(s.price * s.qty)}</span>
+        </li>`).join('')
+    : '<li class="tray-empty">Your tray is empty. Pick something from the menu.</li>';
+
+  const bill = calculateBill();
+  let totals = '';
+  if (meals > 1) totals += `<div><dt>Number of meals</dt><dd>&times; ${meals}</dd></div>`;
+  totals += `<div><dt>Subtotal</dt><dd>Rs. ${formatMoney(bill.subtotal)}</dd></div>`;
+  if (bill.discount > 0) totals += `<div class="saving"><dt>Discount (${Math.round(bill.rate * 100)}%)</dt><dd>&minus;${formatMoney(bill.discount)}</dd></div>`;
+  if (bill.delivery > 0) totals += `<div><dt>Delivery</dt><dd>${formatMoney(bill.delivery)}</dd></div>`;
+  totals += `<div class="grand"><dt>Total</dt><dd>Rs. ${formatMoney(bill.finalBill)}</dd></div>`;
+  trayTotals.innerHTML = totals;
+
+  // discount progress meter
+  const top = DISCOUNT_TIERS[0].min;
+  meterFill.style.width = Math.min(100, (bill.subtotal / top) * 100) + '%';
+  const next = [...DISCOUNT_TIERS].sort((a, b) => a.min - b.min).find((t) => t.min > bill.subtotal);
+  meterText.textContent = next
+    ? `Add Rs. ${formatMoney(next.min - bill.subtotal)} more to get ${Math.round(next.rate * 100)}% off`
+    : `${Math.round(bill.rate * 100)}% discount unlocked!`;
+  meterFill.classList.toggle('done', !next);
+}
+
 // ---------- Part B: live subtotal ----------
 function calculateMealPrice() {
   let total = 0;
@@ -186,6 +240,8 @@ function updateSubtotal() {
   validateMeals();
   refreshCards();
   subtotalEl.textContent = `Rs. ${formatMoney(calculateSubtotal())}`;
+  flash(subtotalEl, 'bump');
+  renderTray();
   menuAlert.classList.add('d-none');
 }
 
@@ -202,7 +258,7 @@ function calculateBill() {
   const subtotal = calculateSubtotal();
   const rate = getDiscountRate(subtotal);
   const discount = Math.round(subtotal * rate);
-  const delivery = customer.orderType === 'Home Delivery' ? DELIVERY_CHARGE : 0;
+  const delivery = customer && customer.orderType === 'Home Delivery' ? DELIVERY_CHARGE : 0;
   const finalBill = subtotal - discount + delivery;
   return { meals, subtotal, rate, discount, delivery, finalBill };
 }
@@ -263,6 +319,7 @@ menuContainer.addEventListener('change', (e) => {
     e.target.value = sanitizeQty(e.target.value);       // clean up typed values
   }
   updateSubtotal();
+  flash(e.target.closest('.category-card'), 'pulse');
 });
 
 menuContainer.addEventListener('input', (e) => {
@@ -275,6 +332,7 @@ menuContainer.addEventListener('click', (e) => {
   const input = document.getElementById(`qty-${btn.dataset.cat}`);
   input.value = sanitizeQty(sanitizeQty(input.value) + Number(btn.dataset.dir));
   updateSubtotal();
+  flash(input, 'bump');
 });
 
 quantityInput.addEventListener('input', updateSubtotal);
@@ -362,7 +420,7 @@ function buildModal(chosen) {
 confirmBtn.addEventListener('click', () => {
   document.getElementById('confirmMessage').innerHTML = `
     <div class="alert alert-success confirm-message mt-3 mb-0" role="alert">
-      <strong>Order confirmed!</strong> Thank you, ${escapeHTML(customer.name)}.
+      <span class="check-badge" aria-hidden="true">\u2713</span> <strong>Order confirmed!</strong> Thank you, ${escapeHTML(customer.name)}.
       Your ${customer.orderType.toLowerCase()} order is being prepared.
     </div>`;
   modifyBtn.classList.add('d-none');
@@ -385,5 +443,6 @@ modalEl.addEventListener('hidden.bs.modal', () => {
 });
 
 // ---------- Init ----------
+buildMeterTicks();
 renderMenu();
 updateSubtotal();
