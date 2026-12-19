@@ -833,3 +833,19 @@ body {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+
+.tray-list li.is-pending {
+  background: #fff8e6;
+  margin: 0 -0.4rem;
+  padding-left: 0.4rem;
+  padding-right: 0.4rem;
+}
+.t-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--mustard);
+  color: var(--ink);
+  border-radius: 50rem;
+  padding: 0.1rem 0.5rem;
+  white-space: nowrap;
+}
