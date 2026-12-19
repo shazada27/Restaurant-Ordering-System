@@ -103,7 +103,9 @@ const resetBtn = document.getElementById("resetBtn");
 const modalBody = document.getElementById("modalBody");
 const confirmBtn = document.getElementById("confirmBtn");
 const modifyBtn = document.getElementById("modifyBtn");
-const newOrderBtn = document.getElementById("newOrderBtn");
+const thankSection = document.getElementById("thankSection");
+const heroEl = document.getElementById("hero");
+const customerSection = document.getElementById("customerSection");
 const trayList = document.getElementById("trayList");
 const trayTotals = document.getElementById("trayTotals");
 const meterFill = document.getElementById("meterFill");
@@ -114,6 +116,7 @@ const orderModal = new bootstrap.Modal(modalEl);
 
 let customer = null; // validated customer details
 let orderConfirmed = false;
+let lastOrder = null;
 
 // ---------- Helpers ----------
 const formatMoney = (n) => n.toLocaleString("en-US");
@@ -643,38 +646,77 @@ function buildModal(chosen) {
       </table>
     </div>
     <p class="small text-muted mb-0">Total price = unit price &times; quantity per meal &times; number of meals.</p>
-    <div id="confirmMessage"></div>`;
+    `;
 
-  // show the review buttons for a fresh summary
-  modifyBtn.classList.remove("d-none");
-  confirmBtn.classList.remove("d-none");
-  newOrderBtn.classList.add("d-none");
+  lastOrder = { bill: bill, lines: chosen, customer: { ...customer } }; // snapshot for the thank-you page
 }
 
 // Modify Order: data-bs-dismiss closes the modal and every selection stays as it was.
 
+// Confirm Order: close the modal, then show the thank-you page at the top
 confirmBtn.addEventListener("click", () => {
-  document.getElementById("confirmMessage").innerHTML = `
-    <div class="alert alert-success confirm-message mt-3 mb-0" role="alert">
-      <span class="check-badge" aria-hidden="true">\u2713</span> <strong>Order confirmed!</strong> Thank you, ${escapeHTML(customer.name)}.
-      Your ${customer.orderType.toLowerCase()} order is being prepared.
-    </div>`;
-  modifyBtn.classList.add("d-none");
-  confirmBtn.classList.add("d-none");
-  newOrderBtn.classList.remove("d-none");
   orderConfirmed = true;
+  orderModal.hide();
 });
 
-newOrderBtn.addEventListener("click", () => orderModal.hide());
-
-// After a confirmed order, clear everything once the modal has closed
 modalEl.addEventListener("hidden.bs.modal", () => {
   if (!orderConfirmed) return;
   orderConfirmed = false;
+  showThankYou(lastOrder);
+  // clear the form and the order, ready for the next customer
   customerForm.reset();
   customer = null;
   menuSection.classList.add("d-none");
   resetOrder();
+});
+
+function showThankYou(order) {
+  const { bill, lines, customer: c } = order;
+  const orderNo = "QB-" + String(Date.now()).slice(-6);
+
+  const items = lines
+    .map(
+      (s) => `
+      <li><span>${s.qty * bill.meals} &times; ${escapeHTML(s.name)} <small>${s.category}</small></span>
+          <span>Rs. ${formatMoney(s.price * s.qty * bill.meals)}</span></li>`,
+    )
+    .join("");
+  const discountRow =
+    bill.discount > 0
+      ? `<li class="saving"><span>Discount (${Math.round(bill.rate * 100)}%)</span><span>&minus;${formatMoney(bill.discount)}</span></li>`
+      : "";
+  const deliveryRow =
+    bill.delivery > 0
+      ? `<li><span>Delivery charges</span><span>${formatMoney(bill.delivery)}</span></li>`
+      : "";
+
+  thankSection.innerHTML = `
+    <div class="thank-card">
+      <span class="check-badge big" aria-hidden="true">\u2713</span>
+      <h2>Thank you, ${escapeHTML(c.name)}!</h2>
+      <p class="lead mb-1"><strong>Your order has been confirmed.</strong></p>
+      <p class="text-muted">Your ${c.orderType.toLowerCase()} order is being prepared. Order number: <strong>${orderNo}</strong></p>
+      <ul class="thank-receipt">
+        ${items}
+        <li class="sub"><span>Subtotal</span><span>${formatMoney(bill.subtotal)}</span></li>
+        ${discountRow}${deliveryRow}
+        <li class="grand"><span>Total payable</span><span>Rs. ${formatMoney(bill.finalBill)}</span></li>
+      </ul>
+      <button type="button" class="btn btn-brand btn-lg" id="newOrderAgain">Place a new order</button>
+    </div>`;
+
+  heroEl.classList.add("d-none");
+  customerSection.classList.add("d-none");
+  thankSection.classList.remove("d-none");
+  showToast("Order confirmed!");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+thankSection.addEventListener("click", (e) => {
+  if (!e.target.closest("#newOrderAgain")) return;
+  thankSection.classList.add("d-none");
+  heroEl.classList.remove("d-none");
+  customerSection.classList.remove("d-none");
   window.scrollTo({ top: 0, behavior: "smooth" });
 });
 

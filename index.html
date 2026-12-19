@@ -19,7 +19,7 @@
     </div>
   </header>
 
-  <section class="hero">
+  <section class="hero" id="hero">
     <div class="container hero-inner">
       <div class="hero-copy">
         <h2>Burgers, pizza and more, built your way.</h2>
@@ -40,6 +40,9 @@
   </section>
 
   <main class="container py-4">
+
+    <!-- Thank-you view (shown after Confirm Order) -->
+    <section class="d-none" id="thankSection" aria-live="polite"></section>
 
     <!-- PART A: Customer Information -->
     <section class="panel" id="customerSection" aria-labelledby="custHeading">
@@ -127,7 +130,6 @@
         <div class="modal-footer" id="modalFooter">
           <button type="button" class="btn btn-outline-secondary" id="modifyBtn" data-bs-dismiss="modal">Modify order</button>
           <button type="button" class="btn btn-brand" id="confirmBtn">Confirm order</button>
-          <button type="button" class="btn btn-brand d-none" id="newOrderBtn">Start new order</button>
         </div>
       </div>
     </div>
