@@ -25,6 +25,6 @@ Where to change a calculation rule
 
 In js/script.js, edit DISCOUNT_TIERS and DELIVERY_CHARGE at the top of the file.
 
-How quantities work
+How ordering works
 
-Each category has its own quantity (1 to 10), so you can order 2 pizzas and 1 burger. meal price = sum(item price x item quantity), then subtotal = meal price x number of meals.
+Pick one option with the radio buttons, set its quantity (1 to 10) and click Add to order. Repeat to add more items, including several from the same category (for example 1 Ice Cream and 2 Brownies). Lines in the tray can be adjusted or removed. meal price = sum(item price x quantity), then subtotal = meal price x number of meals.
